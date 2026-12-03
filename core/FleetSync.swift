@@ -27,17 +27,18 @@ final class FleetSync {
     // Intermittent idle activity scheduler (skip -> stop & do activity -> skip!)
     private var currentActivity: MusaActivity = .none
     private var activityElapsed: Double = 0.0
-    private var activityDuration: Double = 6.5
-    private var walkUntilNextActivity: Double = 9.0
+    private var activityDuration: Double = 6.0
+    private var walkUntilNextActivity: Double = 5.5
     private var activityRotationIndex: Int = 0
+    // C-Walking is Musa's main form of transportation; pauses are clean non-dance gestures!
     private let activityCycle: [MusaActivity] = [
-        .cWalk, .wave, .bounceDance, .cWalk, .stretch, .shrug,
-        .calisthenics, .cWalk, .lookAround, .squats, .doubleWave, .nodAlong, .watchCheck
+        .watchCheck, .wave, .stretch, .shrug, .lookAround
     ]
 
     // Client state
     private var pollTimer: Timer?
     private var pollInFlight = false
+    private var pollStartedAt: Date = .distantPast
     private lazy var urlSession: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 1.2
@@ -253,7 +254,7 @@ final class FleetSync {
             if activityElapsed >= activityDuration {
                 currentActivity = .none
                 activityElapsed = 0
-                walkUntilNextActivity = Double.random(in: 9.0...14.0)
+                walkUntilNextActivity = Double.random(in: 11.0...16.0)
                 mode = .walking
             } else {
                 mode = .activity
@@ -318,8 +319,13 @@ final class FleetSync {
     }
 
     private func pollConductor() {
+        // Self-heal if a URLSession callback ever stalls across laptop sleep or Wi-Fi hiccup
+        if pollInFlight && Date().timeIntervalSince(pollStartedAt) > 2.0 {
+            pollInFlight = false
+        }
         guard !pollInFlight else { return }
         pollInFlight = true
+        pollStartedAt = Date()
 
         let w = Int(screenWidthProvider())
         let callFlag = localCallActive ? 1 : 0
